@@ -1,0 +1,33 @@
+{
+  "models": [
+    "qwen2.5:1.5b"
+  ],
+  "rollouts": 5,
+  "tasks": 5,
+  "pass": 0,
+  "fail": 5,
+  "pass_rate": 0.0,
+  "tasks_all_pass": 0,
+  "tasks_all_fail": 5,
+  "tasks_mixed": 0,
+  "clean_tasks": 4,
+  "dpo_pairs": 0,
+  "fail_reasons": {
+    "wrong_findings": 3,
+    "invalid_format": 2
+  },
+  "fail_rate_by_code": {
+    "CLEAN": {
+      "rollouts": 4,
+      "fail": 4,
+      "fail_rate": 1.0
+    },
+    "SUBTOTAL": {
+      "rollouts": 1,
+      "fail": 1,
+      "fail_rate": 1.0
+    }
+  },
+  "latency_s_mean": 6.74,
+  "reverify_mismatch": []
+}

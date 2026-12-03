@@ -1,0 +1,58 @@
+{
+  "models": [
+    "qwen2.5:1.5b"
+  ],
+  "rollouts": 37,
+  "tasks": 19,
+  "pass": 0,
+  "fail": 37,
+  "pass_rate": 0.0,
+  "tasks_all_pass": 0,
+  "tasks_all_fail": 19,
+  "tasks_mixed": 0,
+  "clean_tasks": 8,
+  "dpo_pairs": 0,
+  "fail_reasons": {
+    "invalid_format": 20,
+    "wrong_findings": 17
+  },
+  "fail_rate_by_code": {
+    "CLEAN": {
+      "rollouts": 16,
+      "fail": 16,
+      "fail_rate": 1.0
+    },
+    "DUPLICATE": {
+      "rollouts": 6,
+      "fail": 6,
+      "fail_rate": 1.0
+    },
+    "GRAND_TOTAL": {
+      "rollouts": 2,
+      "fail": 2,
+      "fail_rate": 1.0
+    },
+    "PRICE_MISMATCH": {
+      "rollouts": 3,
+      "fail": 3,
+      "fail_rate": 1.0
+    },
+    "QTY_OVER_RECEIPT": {
+      "rollouts": 2,
+      "fail": 2,
+      "fail_rate": 1.0
+    },
+    "SUBTOTAL": {
+      "rollouts": 8,
+      "fail": 8,
+      "fail_rate": 1.0
+    },
+    "VENDOR_MISMATCH": {
+      "rollouts": 4,
+      "fail": 4,
+      "fail_rate": 1.0
+    }
+  },
+  "latency_s_mean": 6.4,
+  "reverify_mismatch": []
+}
