@@ -38,15 +38,19 @@ class BackendUnavailable(RuntimeError):
 
 class OllamaClient:
     def __init__(self, model: str, host: str = "http://localhost:11434", temperature: float = 0.7,
-                 think: bool | None = None, timeout: float = 600):
+                 think: bool | None = None, timeout: float = 600,
+                 num_predict: int | None = None):
         self.model, self.host, self.temperature = model, host.rstrip("/"), temperature
         self.think, self.timeout = think, timeout
+        self.num_predict = num_predict  # chặn model sinh vô hạn (đã gặp: JSON 8000+ token không đóng)
 
     def chat(self, messages: list[dict], tools: list[dict], seed: int | None = None,
              fmt: dict | str | None = None) -> dict:
         """fmt: JSON schema (hoặc "json") để Ollama ép đầu ra theo cấu trúc."""
         body = {"model": self.model, "messages": messages, "stream": False,
                 "options": {"temperature": self.temperature}}
+        if self.num_predict:
+            body["options"]["num_predict"] = self.num_predict
         if tools:
             body["tools"] = tools
         if fmt is not None:
@@ -84,7 +88,8 @@ class OllamaClient:
                                      f"Đang có: {sorted(names) or 'không có model nào'}")
 
     def config(self) -> dict:
-        return {"backend": "ollama", "model": self.model, "temperature": self.temperature, "think": self.think}
+        return {"backend": "ollama", "model": self.model, "temperature": self.temperature, "think": self.think,
+                "num_predict": self.num_predict}
 
 
 _JSON_CALL = re.compile(r"\{.*\}", re.S)

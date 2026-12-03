@@ -40,6 +40,7 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--host", default="http://localhost:11434")
     ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--num-predict", type=int, default=512, help="số token tối đa model được sinh mỗi lần gọi")
     ap.add_argument("--no-think", action="store_true", help="tắt chế độ suy nghĩ (qwen3)")
     ap.add_argument("--start", type=int, default=1000, help="seed đầu tiên")
     ap.add_argument("--tasks", type=int, default=40)
@@ -56,7 +57,8 @@ def main() -> None:
     out = a.out or DATA / ("pilot.jsonl" if a.pilot else "rollouts.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    client = OllamaClient(a.model, a.host, a.temperature, think=False if a.no_think else None)
+    client = OllamaClient(a.model, a.host, a.temperature, think=False if a.no_think else None,
+                          num_predict=a.num_predict)
     try:
         client.check()
     except BackendUnavailable as e:
