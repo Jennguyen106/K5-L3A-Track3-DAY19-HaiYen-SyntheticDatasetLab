@@ -2,6 +2,7 @@
 
 Pilot:     python -m invoice_lab.run_rollouts --model qwen3:4b --no-think --pilot
 Chạy chính: python -m invoice_lab.run_rollouts --model qwen3:4b --no-think --tasks 40 --k 4
+Một lần gọi (model nhỏ, CPU): python -m invoice_lab.run_rollouts --model qwen2.5:1.5b --mode single --tasks 5 --k 1
 
 Mỗi dòng output = một lượt: seed, rollout, cấu hình, trajectory, verdict.
 Chạy lại cùng lệnh sẽ bỏ qua các (seed, rollout) đã có trong file (resume).
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from .agent import BackendUnavailable, OllamaClient, run_episode
 from .env.tools import InvoiceEnv
+from .single_shot import run_single_shot
 from .env.verifier import verify
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -42,6 +44,8 @@ def main() -> None:
     ap.add_argument("--start", type=int, default=1000, help="seed đầu tiên")
     ap.add_argument("--tasks", type=int, default=40)
     ap.add_argument("--k", type=int, default=4, help="số lượt mỗi task")
+    ap.add_argument("--mode", choices=["tools", "single"], default="tools",
+                    help="tools: model tự gọi tool nhiều bước; single: harness tra cứu, model trả JSON một lần")
     ap.add_argument("--pilot", action="store_true", help="10 task × 2 lượt, ghi vào pilot.jsonl")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
@@ -57,6 +61,7 @@ def main() -> None:
     except BackendUnavailable as e:
         sys.exit(f"Lỗi: {e}")
     env = InvoiceEnv()
+    run = run_single_shot if a.mode == "single" else run_episode
     skip = done_keys(out)
     stats, t0 = Counter(), time.perf_counter()
     todo = [(s, r) for s in range(a.start, a.start + a.tasks) for r in range(a.k) if (s, r) not in skip]
@@ -65,11 +70,11 @@ def main() -> None:
     with out.open("a", encoding="utf-8") as f:
         for i, (seed, r) in enumerate(todo, 1):
             try:
-                traj = run_episode(env, client, seed, chat_seed=seed * 100 + r)
+                traj = run(env, client, seed, chat_seed=seed * 100 + r)
             except BackendUnavailable as e:  # lỗi hạ tầng: dừng, không ghi; chạy lại sẽ resume
                 sys.exit(f"Dừng ở seed={seed} r={r}: {e}")
             v = verify(env.task, traj, env.max_steps)
-            rec = {"seed": seed, "rollout": r, "config": client.config(),
+            rec = {"seed": seed, "rollout": r, "config": {**client.config(), "mode": a.mode},
                    "truth": sorted([c, l] for c, l in env.task.truth),
                    "verdict": v.to_dict(), "trajectory": traj}
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")

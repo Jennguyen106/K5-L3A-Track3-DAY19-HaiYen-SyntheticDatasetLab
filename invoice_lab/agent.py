@@ -42,9 +42,15 @@ class OllamaClient:
         self.model, self.host, self.temperature = model, host.rstrip("/"), temperature
         self.think, self.timeout = think, timeout
 
-    def chat(self, messages: list[dict], tools: list[dict], seed: int | None = None) -> dict:
-        body = {"model": self.model, "messages": messages, "tools": tools, "stream": False,
+    def chat(self, messages: list[dict], tools: list[dict], seed: int | None = None,
+             fmt: dict | str | None = None) -> dict:
+        """fmt: JSON schema (hoặc "json") để Ollama ép đầu ra theo cấu trúc."""
+        body = {"model": self.model, "messages": messages, "stream": False,
                 "options": {"temperature": self.temperature}}
+        if tools:
+            body["tools"] = tools
+        if fmt is not None:
+            body["format"] = fmt
         if seed is not None:
             body["options"]["seed"] = seed
         if self.think is not None:
