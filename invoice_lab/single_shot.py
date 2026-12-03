@@ -81,12 +81,35 @@ def parse_answer(content: str):
         return content
 
 
-def run_single_shot(env: InvoiceEnv, client, seed: int, chat_seed: int | None = None) -> dict:
+EXAMPLE_SEED_START = 900_000  # ngoài vùng seed dùng để chạy (1000+), nên ví dụ không trùng task nào
+
+
+def _find_example(want) -> tuple[str, str]:
+    """Tìm hóa đơn 2 dòng đầu tiên từ EXAMPLE_SEED_START thỏa want(truth); trả (dữ liệu, đáp án JSON)."""
+    env = InvoiceEnv()
+    for s in range(EXAMPLE_SEED_START, EXAMPLE_SEED_START + 5000):
+        env.reset(s)
+        if len(env.task.invoice["lines"]) == 2 and want(env.task.truth):
+            errors = [{"code": c, "line": l} for c, l in sorted(env.task.truth, key=str)]
+            return format_data(lookup_all(env)), json.dumps({"errors": errors}, ensure_ascii=False)
+    raise RuntimeError("no example found")
+
+
+def examples() -> list[dict]:
+    """Một ví dụ cố định: hóa đơn sạch → {"errors": []}. Dạy model rằng không phải hóa đơn nào cũng có lỗi.
+    (Thêm ví dụ có lỗi thì prompt vượt 800 token: đo được 1063 với hóa đơn 6 dòng.)
+    Rủi ro: model có thể học kiểu luôn trả rỗng, nên phải so với baseline "luôn nộp []"."""
+    data, answer = _find_example(lambda t: not t)
+    return [{"role": "user", "content": data}, {"role": "assistant", "content": answer}]
+
+
+def run_single_shot(env: InvoiceEnv, client, seed: int, chat_seed: int | None = None,
+                    shots: bool = False) -> dict:
     env.reset(seed)
     t0, error, messages = time.perf_counter(), None, []
     try:
         data = lookup_all(env)
-        messages = [{"role": "system", "content": SYSTEM_PROMPT},
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *(examples() if shots else []),
                     {"role": "user", "content": format_data(data)}]
         msg = client.chat(messages, [], seed=chat_seed, fmt=FINDINGS_SCHEMA)
         messages.append({"role": "assistant", "content": msg.get("content", "")})

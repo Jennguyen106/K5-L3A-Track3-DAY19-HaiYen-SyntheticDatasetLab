@@ -46,6 +46,7 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=4, help="số lượt mỗi task")
     ap.add_argument("--mode", choices=["tools", "single"], default="tools",
                     help="tools: model tự gọi tool nhiều bước; single: harness tra cứu, model trả JSON một lần")
+    ap.add_argument("--shots", action="store_true", help="(mode single) thêm 1 ví dụ hóa đơn sạch")
     ap.add_argument("--pilot", action="store_true", help="10 task × 2 lượt, ghi vào pilot.jsonl")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
@@ -61,7 +62,7 @@ def main() -> None:
     except BackendUnavailable as e:
         sys.exit(f"Lỗi: {e}")
     env = InvoiceEnv()
-    run = run_single_shot if a.mode == "single" else run_episode
+    run = (lambda e, c, s, chat_seed: run_single_shot(e, c, s, chat_seed, shots=a.shots)) \n        if a.mode == "single" else run_episode
     skip = done_keys(out)
     stats, t0 = Counter(), time.perf_counter()
     todo = [(s, r) for s in range(a.start, a.start + a.tasks) for r in range(a.k) if (s, r) not in skip]
@@ -74,7 +75,7 @@ def main() -> None:
             except BackendUnavailable as e:  # lỗi hạ tầng: dừng, không ghi; chạy lại sẽ resume
                 sys.exit(f"Dừng ở seed={seed} r={r}: {e}")
             v = verify(env.task, traj, env.max_steps)
-            rec = {"seed": seed, "rollout": r, "config": {**client.config(), "mode": a.mode},
+            rec = {"seed": seed, "rollout": r, "config": {**client.config(), "mode": a.mode, "shots": a.shots},
                    "truth": sorted([c, l] for c, l in env.task.truth),
                    "verdict": v.to_dict(), "trajectory": traj}
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")

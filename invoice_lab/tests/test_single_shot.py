@@ -17,7 +17,7 @@ class FixedClient:
         self.answer, self.env, self.calls = answer, None, []
 
     def chat(self, messages, tools, seed=None, fmt=None):
-        self.calls.append({"messages": messages, "tools": tools, "fmt": fmt})
+        self.calls.append({"messages": list(messages), "tools": tools, "fmt": fmt})
         return {"role": "assistant", "content": self.answer(self.env.task)}
 
 
@@ -75,3 +75,21 @@ def test_backend_unavailable_propagates():
             raise BackendUnavailable("down")
     with pytest.raises(BackendUnavailable):
         run_single_shot(InvoiceEnv(), Down(), 1)
+
+
+def test_shot_example_is_clean_and_outside_run_seeds():
+    from invoice_lab.single_shot import EXAMPLE_SEED_START, examples
+    ex = examples()
+    assert [m["role"] for m in ex] == ["user", "assistant"]
+    assert json.loads(ex[1]["content"]) == {"errors": []}
+    assert EXAMPLE_SEED_START > 100_000  # run_rollouts dùng seed từ 1000, vài trăm task
+
+
+def test_shots_go_before_task_and_correct_answer_still_passes():
+    env = InvoiceEnv()
+    client = FixedClient(truth_json)
+    client.env = env
+    traj = run_single_shot(env, client, 7, shots=True)
+    msgs = client.calls[0]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert verify(env.task, traj, env.max_steps).passed
