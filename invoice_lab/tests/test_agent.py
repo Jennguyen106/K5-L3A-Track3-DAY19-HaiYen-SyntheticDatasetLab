@@ -84,3 +84,20 @@ def test_unreachable_backend_raises_instead_of_recording_failure():
         run_episode(InvoiceEnv(), client, 1)
     with pytest.raises(BackendUnavailable):
         client.check()
+
+
+def test_nudge_lists_missing_lookups_without_leaking_answer():
+    from invoice_lab.agent import LOOKUP_TOOLS, nudge
+    from invoice_lab.env.generator import ALL_CODES
+    for seed in range(50):
+        env = InvoiceEnv()
+        env.reset(seed)
+        first = nudge(env)
+        assert all(t in first for t in LOOKUP_TOOLS)
+        env.step("get_invoice", {"invoice_id": env.task.invoice_id})
+        second = nudge(env)
+        assert "get_invoice" not in second and "get_po" in second
+        inv = env.task.invoice
+        for text in (first, second):
+            assert not any(c in text for c in ALL_CODES)
+            assert inv["po_number"] not in text and inv["vendor_tax_code"] not in text

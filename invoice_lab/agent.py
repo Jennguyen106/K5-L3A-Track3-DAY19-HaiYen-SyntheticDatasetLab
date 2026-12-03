@@ -13,8 +13,23 @@ import urllib.request
 
 from .env.tools import SYSTEM_PROMPT, TOOL_SCHEMAS, InvoiceEnv
 
-MAX_NUDGES = 2
-NUDGE = "Hãy tiếp tục bằng cách gọi tool. Khi kiểm tra xong, gọi submit_findings."
+MAX_NUDGES = 4
+LOOKUP_TOOLS = ("get_invoice", "get_po", "get_receipt", "get_vendor", "get_paid_invoices")
+
+
+def nudge(env: InvoiceEnv) -> str:
+    """Lời nhắc khi model trả lời bằng chữ mà không gọi tool.
+
+    Chỉ nêu TÊN các tool tra cứu chưa gọi thành công (agent tự thấy được từ lịch sử hội thoại),
+    không nêu giá trị tham số hay gợi ý lỗi nào, nên không rò rỉ đáp án.
+    """
+    called = {c["tool"] for c in env.calls if "error" not in (c.get("result") or {})}
+    missing = [t for t in LOOKUP_TOOLS if t not in called]
+    if missing:
+        return (f"Chưa tra: {', '.join(missing)}. Không viết giải thích, trả lời bằng đúng một lời gọi tool; "
+                "lấy tham số từ dữ liệu đã nhận được.")
+    return ('Đã tra đủ nguồn. Gọi submit_findings với "errors" là một danh sách '
+            '(danh sách rỗng nếu hóa đơn hợp lệ).')
 
 
 class BackendUnavailable(RuntimeError):
@@ -23,7 +38,7 @@ class BackendUnavailable(RuntimeError):
 
 class OllamaClient:
     def __init__(self, model: str, host: str = "http://localhost:11434", temperature: float = 0.7,
-                 think: bool | None = None, timeout: float = 300):
+                 think: bool | None = None, timeout: float = 600):
         self.model, self.host, self.temperature = model, host.rstrip("/"), temperature
         self.think, self.timeout = think, timeout
 
@@ -36,13 +51,20 @@ class OllamaClient:
             body["think"] = self.think
         req = urllib.request.Request(f"{self.host}/api/chat", data=json.dumps(body).encode("utf-8"),
                                      headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                return json.loads(r.read().decode("utf-8"))["message"]
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(f"ollama HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}") from e
-        except (urllib.error.URLError, ConnectionError) as e:
-            raise BackendUnavailable(f"cannot reach {self.host}: {e}") from e
+        for attempt in (1, 2):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode("utf-8"))["message"]
+            except urllib.error.HTTPError as e:
+                raise RuntimeError(f"ollama HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}") from e
+            except TimeoutError as e:
+                # máy chậm là lỗi hạ tầng, không phải lỗi của model: thử lại một lần rồi dừng
+                if attempt == 2:
+                    raise BackendUnavailable(f"{self.host} timed out after {self.timeout}s twice") from e
+            except (urllib.error.URLError, ConnectionError) as e:
+                if isinstance(getattr(e, "reason", None), TimeoutError) and attempt == 1:
+                    continue
+                raise BackendUnavailable(f"cannot reach {self.host}: {e}") from e
 
     def check(self) -> None:
         """Kiểm tra server chạy và đã có model, báo lỗi dễ hiểu nếu chưa."""
@@ -102,7 +124,7 @@ def run_episode(env: InvoiceEnv, client, seed: int, chat_seed: int | None = None
                 if nudges >= MAX_NUDGES:
                     break
                 nudges += 1
-                messages.append({"role": "user", "content": NUDGE})
+                messages.append({"role": "user", "content": nudge(env)})
                 continue
             for name, args in calls:
                 if env.done:
